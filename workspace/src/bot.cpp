@@ -33,15 +33,17 @@ int main(int argc,char* argv[])
 	while(1)
 	{
 		usleep(25000);
+		if (dat->fin) break;
 		// X3 Completar la lógica
 		// dat->raqueta, por ejemplo, accede al identificador del jugador
 		float centro=(dat->raqueta1.y1+dat->raqueta1.y2)/2.0f;
-		float objetivo=(dat->esfera.velocidad.x<0) ? dat->esfera.centro.y : 0.0f;
+float objetivo = dat->esfera.centro.y;
 		float error=objetivo-centro;
 		if(error<-0.15f) dat->accion=-1;
 		else if(error>0.15f) dat->accion=1;
 		else dat->accion=0;
 		
 	}
-	
+	munmap(dat, sizeof(DatosMemCompartida));
+	return 0;
 }

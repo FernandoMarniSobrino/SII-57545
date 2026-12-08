@@ -44,7 +44,8 @@ set(CMAKE_MAKEFILE_PRODUCTS
 
 # Dependency information for all targets:
 set(CMAKE_DEPEND_INFO_FILES
-  "CMakeFiles/tenis.dir/DependInfo.cmake"
+  "CMakeFiles/servidor.dir/DependInfo.cmake"
+  "CMakeFiles/cliente.dir/DependInfo.cmake"
   "CMakeFiles/logger.dir/DependInfo.cmake"
   "CMakeFiles/bot.dir/DependInfo.cmake"
   )

@@ -2,7 +2,7 @@
 //
 //////////////////////////////////////////////////////////////////////
 #include <fstream>
-#include "Mundo.h"
+#include "MundoServidor.h"
 #include "glut.h"
 #include <stdlib.h>
 #include <stdio.h>
@@ -10,26 +10,32 @@
 #include <math.h>
 #include <fcntl.h>
 #include <unistd.h>
-#include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <errno.h>
+#include <pthread.h>
 
+void* hilo_comandos(void* d);
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
 
-CMundo::CMundo()
+CMundoServidor::CMundoServidor()
 {
 	Init();
 }
 
-CMundo::~CMundo()
+CMundoServidor::~CMundoServidor()
 {
+    pthread_cancel(thid1);
+   pthread_join(thid1,NULL);
    close(fd);
-   munmap(datos,sizeof(DatosMemCompartida));
+   if (fd_mov >= 0) close(fd_mov);
+   close(fd_fifo);
+   unlink("/tmp/fifo_sc");
 }
 
-void CMundo::InitGL()
+void CMundoServidor::InitGL()
 {
 	//Habilitamos las luces, la renderizacion y el color de los materiales
 	glEnable(GL_LIGHT0);
@@ -78,7 +84,7 @@ void print(char *mensaje, int x, int y, float r, float g, float b)
 
 	glEnable( GL_DEPTH_TEST );
 }
-void CMundo::OnDraw()
+void CMundoServidor::OnDraw()
 {
 	//Borrado de la pantalla	
    	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -118,8 +124,10 @@ void CMundo::OnDraw()
 	glutSwapBuffers();
 }
 
-void CMundo::OnTimer(int value)
-{	
+void CMundoServidor::OnTimer(int value)
+{
+        
+          
 	jugador1.Mueve(0.025f);
 	jugador2.Mueve(0.025f);
 	esfera.Mueve(0.025f);
@@ -170,21 +178,12 @@ void CMundo::OnTimer(int value)
 	 exit(0);
 	 } 
 	 
-	 datos->esfera=esfera;
-	 datos->raqueta1=jugador1;
-	 if(datos->accion==-1){
-	 jugador1.velocidad.y=-4;
-	 }
-	 else if(datos->accion==1){
-	 jugador1.velocidad.y=4;
-	 }
-	 else {
-	 jugador1.velocidad.y=0;
-	 }
-	 	 
+	 char estado[200];
+	 sprintf(estado,"%f %f %f %f %f %f %f %f %f %f %d %d", esfera.centro.x, esfera.centro.y, jugador1.x1, jugador1.y1, jugador1.x2, jugador1.y2, jugador2.x1, jugador2.y1, jugador2.x2, jugador2.y2, puntos1, puntos2);
+	 write(fd_fifo,estado,sizeof(estado));
 }
 
-void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
+void CMundoServidor::OnKeyboardDown(unsigned char key, int x, int y)
 {
 	switch(key)
 	{
@@ -194,38 +193,31 @@ void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 	case 'w':jugador1.velocidad.y=4;break;
 	case 'l':jugador2.velocidad.y=-4;break;
 	case 'o':jugador2.velocidad.y=4;break;
+	
 
 	}
 }
 
-void CMundo::Init()
+void CMundoServidor::Init()
 {
 	Plano p;
-	char *direccion;
-	int fd2;
+	
 	
 	fd = open("/tmp/fifo", O_WRONLY);
-    
     if (fd < 0) {
         perror("No puede abrirse el FIFO");
     }
     
-    fd2=open("/tmp/tenisbot",O_RDWR|O_CREAT|O_TRUNC,0666);
-    if (fd2 == -1)
-	{
-		perror("Error al abrir el archivo"); 
-		
-	}
-  
-    ftruncate(fd2,sizeof(DatosMemCompartida));
-    direccion=(char*)mmap(NULL,sizeof(*datos),PROT_READ|PROT_WRITE,MAP_SHARED,fd2,0);
-   if (direccion == MAP_FAILED)
-	{
-		perror("Error en la proyeccion mmap"); 
-	
-	}
-    close(fd2);
-    datos=(DatosMemCompartida*)direccion;
+    unlink("/tmp/fifo_sc");
+    if(mkfifo("/tmp/fifo_sc",0600)<0){
+    perror("No puede crearse el FIFO");
+    }
+    fd_fifo=open("/tmp/fifo_sc",O_WRONLY);
+    if(fd_fifo<0) perror("No puede abrirse el FIFO");
+    
+    
+    
+    pthread_create(&thid1,NULL, hilo_comandos, this);
 //pared inferior
 	p.x1=-7;p.y1=-5;
 	p.x2=7;p.y2=-5;
@@ -253,4 +245,29 @@ void CMundo::Init()
 	jugador2.g=0;
 	jugador2.x1=6;jugador2.y1=-1;
 	jugador2.x2=6;jugador2.y2=1;
+}
+
+void* hilo_comandos(void* d)
+{
+      CMundoServidor* p=(CMundoServidor* ) d;
+       while ((p->fd_mov = open("/tmp/fifo_teclas", O_RDONLY)) < 0)
+            usleep(100000);
+      p->RecibeComandosJugador();
+     return NULL;
+}
+
+void CMundoServidor::RecibeComandosJugador()
+{
+     while (1) {
+          usleep(10);
+            char cad[100];
+            read(fd_mov, cad, sizeof(cad));
+            unsigned char key;
+            sscanf(cad,"%c",&key);
+            if(key=='s')jugador1.velocidad.y=-4;
+            if(key=='w')jugador1.velocidad.y=4;
+            if(key=='l')jugador2.velocidad.y=-4;
+            if(key=='o')jugador2.velocidad.y=4;
+            if(key=='x')jugador1.velocidad.y=0;
+      }
 }

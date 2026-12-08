@@ -10,6 +10,7 @@ int main(int argc, char **argv) {
     int fd;
     int n;
     char buffer[1024];
+    
 
 
     // borrar FIFO por si existiera previamente
